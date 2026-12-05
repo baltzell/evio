@@ -149,10 +149,10 @@ void Process(unsigned int &NEvents, unsigned int &NEvents_read)
             std::cout << "Opening input file: " << filename << std::endl;
             EvioReader reader(filename);
             std::shared_ptr<EvioEvent> event;
-
+            std::cout<<reader.getEvioVersion()<<" "<<reader.getEventCount()<<std::endl;
             while ((event = reader.parseNextEvent())) { // Sequential read method
-                // for (uint32_t i = 4; i < reader.getEventCount(); i++) { // Non-sequential method
-                // std::shared_ptr<EvioEvent> event = reader.parseEvent(i);
+                std::cout<<event->toString()<<std::endl;
+                std::vector< std::shared_ptr< BaseStructure > > & children = event->getChildren();
                 writer->writeEvent(event);
                 NEvents_read++;
                 NEvents++;
