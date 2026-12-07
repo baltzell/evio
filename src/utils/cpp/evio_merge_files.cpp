@@ -1,12 +1,3 @@
-//
-// Copyright 2025, Jefferson Science Associates, LLC.
-// Subject to the terms in the LICENSE file found in the top-level directory.
-//
-// EPSCI Group
-// Thomas Jefferson National Accelerator Facility
-// 12000, Jefferson Ave, Newport News, VA 23606
-// (757)-269-7100
-
 #include <string>
 #include <cstdint>
 #include <cstdlib>
@@ -25,12 +16,10 @@ using namespace evio;
 // Globals
 static std::vector<char*> INFILENAMES;
 static char* OUTFILENAME = nullptr;
-static bool QUIT = false;
 
 // Prototypes
 void ParseCommandLineArguments(int argc, char* argv[]);
 void Usage();
-void ctrlCHandle(int);
 void Process(unsigned int &NEvents, unsigned int &NEvents_read);
 std::ifstream::pos_type GetFilesize(const char* filename);
 
@@ -42,7 +31,6 @@ std::ifstream::pos_type GetFilesize(const char* filename) {
 
 // ---------- main ----------
 int main(int argc, char* argv[]) {
-    signal(SIGINT, ctrlCHandle);
 
     ParseCommandLineArguments(argc, argv);
 
@@ -99,12 +87,6 @@ void Usage() {
     exit(0);
 }
 
-// ---------- ctrlCHandle ----------
-void ctrlCHandle(int sig) {
-    QUIT = true;
-    std::cerr << "\nSIGINT received... exiting soon.\n";
-}
-
 // ---------- Process ----------
 void Process(unsigned int &NEvents, unsigned int &NEvents_read)
 {
@@ -143,16 +125,36 @@ void Process(unsigned int &NEvents, unsigned int &NEvents_read)
         bufferBytes
     );
 
+    const int crate_trig2 = 38;
+    const int bank_ti = 57610;
+    const int bank_hd = 57651;
+
     // Loop over all input files
     for (auto filename : INFILENAMES) {
         try {
-            std::cout << "Opening input file: " << filename << std::endl;
             EvioReader reader(filename);
             std::shared_ptr<EvioEvent> event;
-            std::cout<<reader.getEvioVersion()<<" "<<reader.getEventCount()<<std::endl;
-            while ((event = reader.parseNextEvent())) { // Sequential read method
-                std::cout<<event->toString()<<std::endl;
+            while ((event = reader.parseNextEvent())) {
                 std::vector< std::shared_ptr< BaseStructure > > & children = event->getChildren();
+                for (unsigned int i=0; i<children.size(); i++) {
+                    int crate_tag = children[i]->getHeader()->getTag();
+                    std::vector< std::shared_ptr< BaseStructure > > & children2 = children[i]->getChildren();
+                    if (crate_tag != crate_trig2) {
+                        //std::cout<<children[i]->getHeader()->toString()<<std::endl;
+                        for (unsigned int j=0; j<children2.size(); j++) {
+                            int bank_tag = children2[j]->getHeader()->getTag();
+                            if (bank_tag == bank_ti) { 
+                                std::vector<uint32_t> idata = children2[j]->getUIntData();
+                                long tstamp = idata[2];
+                                std::cout<<tstamp<<" ";
+                                for (unsigned int k=0; k<idata.size(); k++) {
+                                    std::cout<<idata[k]<<" ";
+                                }
+                                std::cout<<std::endl;
+                            }
+                        }
+                    }
+                }
                 writer->writeEvent(event);
                 NEvents_read++;
                 NEvents++;
