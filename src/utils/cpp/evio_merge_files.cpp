@@ -21,29 +21,13 @@ static char* OUTFILENAME = nullptr;
 void ParseCommandLineArguments(int argc, char* argv[]);
 void Usage();
 void Process(unsigned int &NEvents, unsigned int &NEvents_read);
-std::ifstream::pos_type GetFilesize(const char* filename);
-
-// ---------- GetFilesize ----------
-std::ifstream::pos_type GetFilesize(const char* filename) {
-    std::ifstream in(filename, std::ifstream::ate | std::ifstream::binary);
-    return in.tellg();
-}
 
 // ---------- main ----------
 int main(int argc, char* argv[]) {
-
     ParseCommandLineArguments(argc, argv);
-
-    // Print input files and their sizes
-    for (auto file : INFILENAMES) {
-        std::ifstream::pos_type size = GetFilesize(file);
-        std::cout << "Input file: " << file << " (size: " << size << " bytes)" << std::endl;
-    }
-
     unsigned int NEvents = 0;
     unsigned int NEvents_read = 0;
     Process(NEvents, NEvents_read);
-
     return 0;
 }
 
