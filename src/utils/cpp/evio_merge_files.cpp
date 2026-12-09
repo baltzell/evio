@@ -1,37 +1,22 @@
 #include <string>
-#include <cstdint>
-#include <cstdlib>
-#include <cstdio>
-#include <chrono>
-#include <memory>
-#include <limits>
-#include <unistd.h>
-#include <random>
 #include <iostream>
 
 #include "eviocc.h"
 
 using namespace evio;
 
-// Globals
 static std::vector<char*> INFILENAMES;
 static char* OUTFILENAME = nullptr;
 
-// Prototypes
-void ParseCommandLineArguments(int argc, char* argv[]);
-void Usage();
-void Process(unsigned int &NEvents, unsigned int &NEvents_read);
-
-// ---------- main ----------
-int main(int argc, char* argv[]) {
-    ParseCommandLineArguments(argc, argv);
-    unsigned int NEvents = 0;
-    unsigned int NEvents_read = 0;
-    Process(NEvents, NEvents_read);
-    return 0;
+void Usage() {
+    std::cout << "\nUsage:\n";
+    std::cout << "  evio_merge_files [-oOutputfile] file1.evio file2.evio ...\n\n";
+    std::cout << "Options:\n";
+    std::cout << "  -oOutputfile   Set output filename (default: merged.evio)\n";
+    std::cout << "\nThis tool merges multiple EVIO files into one output file.\n";
+    exit(0);
 }
 
-// ---------- ParseCommandLineArguments ----------
 void ParseCommandLineArguments(int argc, char* argv[]) {
     INFILENAMES.clear();
 
@@ -61,48 +46,19 @@ void ParseCommandLineArguments(int argc, char* argv[]) {
     }
 }
 
-// ---------- Usage ----------
-void Usage() {
-    std::cout << "\nUsage:\n";
-    std::cout << "  evio_merge_files [-oOutputfile] file1.evio file2.evio ...\n\n";
-    std::cout << "Options:\n";
-    std::cout << "  -oOutputfile   Set output filename (default: merged.evio)\n";
-    std::cout << "\nThis tool merges multiple EVIO files into one output file.\n";
-    exit(0);
-}
-
-// ---------- Process ----------
 void Process(unsigned int &NEvents, unsigned int &NEvents_read)
 {
-    // Basic config
-    uint32_t maxRecordBytes     = 1000000;
-    uint32_t maxEventsPerRecord = 1000;
-    size_t   bufferBytes        = 1000000;
+    const uint32_t maxRecordBytes     = 1000000;
+    const uint32_t maxEventsPerRecord = 1000;
+    const size_t   bufferBytes        = 1000000;
     std::string outFile(OUTFILENAME);
 
-    // Use XML dict from first file, if any
-    std::string dictXml = "";
-    try {
-        if (!INFILENAMES.empty()) {
-            EvioReader dictReader(INFILENAMES[0]);
-            if (dictReader.hasDictionaryXML()) {
-                dictXml = dictReader.getDictionaryXML();
-                std::cout << "Dictionary found in first input file.\n";
-            } else {
-                std::cout << "No dictionary found in first input file.\n";
-            }
-        }
-    } catch (const std::exception &e) {
-        std::cerr << "Error retrieving dictionary from first file: " << e.what() << std::endl;
-    }
-
-    // Set up EVIO4 writer
     std::unique_ptr<EventWriter> writer = std::make_unique<EventWriter>(
         outFile,
         "", "", 1, 0,
         maxRecordBytes, maxEventsPerRecord,
         ByteOrder::ENDIAN_LOCAL,
-        dictXml,
+        "",
         true, false,
         nullptr, 1, 0, 1, 1,
         Compressor::UNCOMPRESSED, 1, 0,
@@ -113,35 +69,37 @@ void Process(unsigned int &NEvents, unsigned int &NEvents_read)
     const int bank_ti = 57610;
     const int bank_hd = 57651;
 
-    // Loop over all input files
     for (auto filename : INFILENAMES) {
         try {
             EvioReader reader(filename);
             std::shared_ptr<EvioEvent> event;
             while ((event = reader.parseNextEvent())) {
-                std::vector< std::shared_ptr< BaseStructure > > & children = event->getChildren();
-                for (unsigned int i=0; i<children.size(); i++) {
-                    int crate_tag = children[i]->getHeader()->getTag();
-                    std::vector< std::shared_ptr< BaseStructure > > & children2 = children[i]->getChildren();
+                bool keeper = false;
+                std::vector< std::shared_ptr< BaseStructure > > & crates = event->getChildren();
+                for (unsigned int i=0; i<crates.size(); i++) {
+                    int crate_tag = crates[i]->getHeader()->getTag();
+                    std::vector< std::shared_ptr< BaseStructure > > & banks = crates[i]->getChildren();
                     if (crate_tag != crate_trig2) {
-                        //std::cout<<children[i]->getHeader()->toString()<<std::endl;
-                        for (unsigned int j=0; j<children2.size(); j++) {
-                            int bank_tag = children2[j]->getHeader()->getTag();
+                        for (unsigned int j=0; j<banks.size(); j++) {
+                            int bank_tag = banks[j]->getHeader()->getTag();
                             if (bank_tag == bank_ti) { 
-                                std::vector<uint32_t> idata = children2[j]->getUIntData();
-                                long tstamp = idata[2];
-                                std::cout<<tstamp<<" ";
-                                for (unsigned int k=0; k<idata.size(); k++) {
-                                    std::cout<<idata[k]<<" ";
-                                }
-                                std::cout<<std::endl;
+                                std::vector<uint32_t> idata = banks[j]->getUIntData();
+                                long timestamp = idata[2];
+                                //std::cout<<timestamp<<" ";
+                                //for (unsigned int k=0; k<idata.size(); k++) {
+                                //    std::cout<<idata[k]<<" ";
+                                //}
+                                //std::cout<<std::endl;
+                                if (timestamp%5 == 0) keeper = true;
                             }
                         }
                     }
                 }
-                writer->writeEvent(event);
                 NEvents_read++;
-                NEvents++;
+                if (keeper) {
+                    writer->writeEvent(event);
+                    NEvents++;
+                }
             }
         } catch (const std::exception &e) {
             std::cerr << "Error processing file " << filename << ": " << e.what() << std::endl;
@@ -152,3 +110,13 @@ void Process(unsigned int &NEvents, unsigned int &NEvents_read)
     writer->close();
     std::cout << "Done. " << NEvents_read << " events read, " << NEvents << " written." << std::endl;
 }
+
+int main(int argc, char* argv[]) {
+    ParseCommandLineArguments(argc, argv);
+    unsigned int NEvents = 0;
+    unsigned int NEvents_read = 0;
+    Process(NEvents, NEvents_read);
+    std::cout<<"Events read/write:  "<<NEvents_read<<"/"<<NEvents<<std::endl;
+    return 0;
+}
+
