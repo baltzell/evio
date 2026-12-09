@@ -10,8 +10,6 @@ static std::string USAGE = "\nUsage:  filter-triggers -oOutputfile -mmask file1.
 
 void Process(unsigned int &NEvents, unsigned int &NEvents_read)
 {
-    std::cout<<TRIGGERMASK<<std::endl;
-    std::cout<<OUTFILENAME<<std::endl;
     const uint32_t maxRecordBytes     = 1000000;
     const uint32_t maxEventsPerRecord = 1000;
     const size_t   bufferBytes        = 1000000;
