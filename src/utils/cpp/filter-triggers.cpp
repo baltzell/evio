@@ -42,19 +42,15 @@ void Process(unsigned int &NEvents, unsigned int &NEvents_read)
                     std::vector< std::shared_ptr< BaseStructure > > & banks = crates[i]->getChildren();
                     if (crate_tag != crate_trig2) {
                         for (unsigned int j=0; j<banks.size(); j++) {
-                            int bank_tag = banks[j]->getHeader()->getTag();
-                            if (bank_tag == bank_ti) { 
-                                std::vector<uint32_t> idata = banks[j]->getUIntData();
-                                long timestamp = idata[2];
-                                if (timestamp & TRIGGERMASK) {
-                                    keeper = true;
+                            switch (banks[j]->getHeader()->getTag()) {
+                                case bank_ti:
+                                    std::vector<uint32_t> idata = banks[j]->getUIntData();
+                                    long timestamp = idata[2];
+                                    if (timestamp & TRIGGERMASK) {
+                                        keeper = true;
+                                        break;
+                                    }
                                     break;
-                                }
-                                //std::cout<<timestamp<<" ";
-                                //for (unsigned int k=0; k<idata.size(); k++) {
-                                //    std::cout<<idata[k]<<" ";
-                                //}
-                                //std::cout<<std::endl;
                             }
                         }
                     }
