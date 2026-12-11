@@ -12,14 +12,16 @@ static const int crate_trig2 = 38;
 static const int bank_ti = 57610;
 static const int bank_hd = 57651;
 
-void show_ti(std::vector<uint32_t> idata) {
-    const long timestamp = idata[2];
+void ShowBits(uint32_t bits) {
+    std::cout<<" ";
+    for (int i=31; i>=0; i--) std::cout<<((bits>>1)&1);
+}
+
+void ShowTI(std::vector<uint32_t> idata) {
+    //const long timestamp = idata[2];
     for (uint32_t k=1; k<idata.size(); k++) {
-        if (k < 4) std::cout<<idata[k]<<" ";
-        else {
-            for (int l=31; l>=0; l--) { int x = (idata[k]>>l) & 1; std::cout<<x; }
-            std::cout<<" ";
-        }
+        if (k < 4) std::cout<<" "<<idata[k];
+        else ShowBits(idata[k]);
     }
     std::cout<<std::endl;
 }
@@ -33,7 +35,7 @@ int Process(std::shared_ptr<EvioEvent> event) {
                 if (banks[j]->getHeader()->getTag() == bank_ti) {
                     std::vector<uint32_t> idata = banks[j]->getUIntData();
                     if (idata.size() > 4) {
-                        //show_ti(idata);
+                        ShowTI(idata);
                         if (idata[6] & TRIGGERMASK) return true;
                     }
                 }
