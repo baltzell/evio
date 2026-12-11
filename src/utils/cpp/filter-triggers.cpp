@@ -8,6 +8,41 @@ static std::string OUTFILENAME = "";
 static int TRIGGERMASK = 0;
 static std::string USAGE = "\nUsage:  filter-triggers -oOutputfile -mmask file1.evio [file2.evio [...]]\n";
 
+static const int crate_trig2 = 38;
+static const int bank_ti = 57610;
+static const int bank_hd = 57651;
+
+void show_ti(std::vector<uint32_t> idata) {
+    const long timestamp = idata[2];
+    for (uint32_t k=1; k<idata.size(); k++) {
+        if (k < 4) std::cout<<idata[k]<<" ";
+        else {
+            for (int l=31; l>=0; l--) { int x = (idata[k]>>l) & 1; std::cout<<x; }
+            std::cout<<" ";
+        }
+    }
+    std::cout<<std::endl;
+}
+
+int Process(std::shared_ptr<EvioEvent> event) {
+    auto crates = event->getChildren();
+    for (unsigned int i=0; i<crates.size(); i++) {
+        std::vector< std::shared_ptr< BaseStructure > > & banks = crates[i]->getChildren();
+        if (crates[i]->getHeader()->getTag() != crate_trig2) {
+            for (unsigned int j=0; j<banks.size(); j++) {
+                if (banks[j]->getHeader()->getTag() == bank_ti) {
+                    std::vector<uint32_t> idata = banks[j]->getUIntData();
+                    if (idata.size() > 4) {
+                        //show_ti(idata);
+                        if (idata[6] & TRIGGERMASK) return true;
+                    }
+                }
+            }
+        }
+    }
+    return false;
+}
+
 void Process(unsigned int &NEvents, unsigned int &NEvents_read)
 {
     const uint32_t maxRecordBytes     = 1000000;
@@ -26,37 +61,13 @@ void Process(unsigned int &NEvents, unsigned int &NEvents_read)
         bufferBytes
     );
 
-    const int crate_trig2 = 38;
-    const int bank_ti = 57610;
-    //const int bank_hd = 57651;
-
     for (auto filename : INFILENAMES) {
         try {
             EvioReader reader(filename);
             std::shared_ptr<EvioEvent> event;
             while ((event = reader.parseNextEvent())) {
-                bool keeper = false;
-                std::vector< std::shared_ptr< BaseStructure > > & crates = event->getChildren();
-                for (unsigned int i=0; i<crates.size(); i++) {
-                    int crate_tag = crates[i]->getHeader()->getTag();
-                    std::vector< std::shared_ptr< BaseStructure > > & banks = crates[i]->getChildren();
-                    if (crate_tag != crate_trig2) {
-                        for (unsigned int j=0; j<banks.size(); j++) {
-                            switch (banks[j]->getHeader()->getTag()) {
-                                case bank_ti:
-                                    std::vector<uint32_t> idata = banks[j]->getUIntData();
-                                    long timestamp = idata[2];
-                                    if (timestamp & TRIGGERMASK) {
-                                        keeper = true;
-                                        break;
-                                    }
-                                    break;
-                            }
-                        }
-                    }
-                }
                 NEvents_read++;
-                if (keeper) {
+                if (Process(event)) {
                     writer->writeEvent(event);
                     NEvents++;
                 }
@@ -82,6 +93,7 @@ void ParseCommandLineArguments(int argc, char* argv[]) {
                 case 'o': OUTFILENAME = val; break;
                 case 'm': {
                     if (val.starts_with("0x")) TRIGGERMASK = std::stoi(val.substr(2,arg.size()),0,16);
+                    else if (val.starts_with("0b")) TRIGGERMASK = std::stoi(val.substr(2,arg.size()),0,2);
                     else TRIGGERMASK = std::stoi(val);
                     break;
                 }
@@ -111,7 +123,6 @@ int main(int argc, char* argv[]) {
     unsigned int NEvents = 0;
     unsigned int NEvents_read = 0;
     Process(NEvents, NEvents_read);
-    std::cout<<"Events read/write:  "<<NEvents_read<<"/"<<NEvents<<std::endl;
     return 0;
 }
 
