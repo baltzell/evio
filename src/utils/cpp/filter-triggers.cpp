@@ -43,12 +43,10 @@ int Process(std::shared_ptr<EvioEvent> event) {
     return false;
 }
 
-void Process(unsigned int &NEvents, unsigned int &NEvents_read)
-{
+void Process(unsigned int &NEvents, unsigned int &NEvents_read) {
     const uint32_t maxRecordBytes     = 1000000;
     const uint32_t maxEventsPerRecord = 1000;
     const size_t   bufferBytes        = 1000000;
-
     std::unique_ptr<EventWriter> writer = std::make_unique<EventWriter>(
         OUTFILENAME,
         "", "", 1, 0,
@@ -60,7 +58,6 @@ void Process(unsigned int &NEvents, unsigned int &NEvents_read)
         Compressor::UNCOMPRESSED, 1, 0,
         bufferBytes
     );
-
     for (auto filename : INFILENAMES) {
         try {
             EvioReader reader(filename);
@@ -77,7 +74,6 @@ void Process(unsigned int &NEvents, unsigned int &NEvents_read)
             continue;
         }
     }
-
     writer->close();
     std::cout << "Done. " << NEvents_read << " events read, " << NEvents << " written." << std::endl;
 }
